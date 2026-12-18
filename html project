@@ -1,0 +1,419 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Resume Analyzer</title>
+
+<!-- PDF Text Extraction -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+body {
+    background: #f1f3ff;
+    color: #25254a;
+}
+
+header {
+    background: linear-gradient(135deg,#4338ca,#7c3aed);
+    color: white;
+    padding: 25px;
+    text-align: center;
+}
+
+header h1 {
+    font-size: 30px;
+    margin-bottom: 10px;
+}
+
+.container {
+    max-width: 950px;
+    margin: 35px auto;
+    padding: 20px;
+}
+
+.card {
+    background: white;
+    padding: 25px;
+    margin-bottom: 25px;
+    border-radius: 15px;
+    box-shadow: 0 4px 15px #d9d9e8;
+}
+
+h2 {
+    color: #4f46e5;
+    margin-bottom: 20px;
+}
+
+input[type="file"], textarea {
+    width: 100%;
+    padding: 14px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    margin: 12px 0;
+}
+
+textarea {
+    min-height: 120px;
+    resize: vertical;
+}
+
+button {
+    background: #4f46e5;
+    color: white;
+    border: none;
+    padding: 14px 25px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 16px;
+    margin-top: 12px;
+}
+
+button:hover {
+    background: #3730a3;
+}
+
+button:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+.result {
+    display: none;
+}
+
+.score {
+    font-size: 45px;
+    color: #4f46e5;
+    font-weight: bold;
+    text-align: center;
+    margin: 20px;
+}
+
+.progress {
+    background: #ddd;
+    height: 15px;
+    border-radius: 20px;
+    overflow: hidden;
+}
+
+.progress-bar {
+    background: #4f46e5;
+    height: 100%;
+    width: 0%;
+    transition: width 1s;
+}
+
+.output {
+    background: #f5f5ff;
+    padding: 15px;
+    border-radius: 8px;
+    margin-top: 12px;
+    white-space: pre-wrap;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+}
+
+footer {
+    background: #25254a;
+    color: white;
+    text-align: center;
+    padding: 20px;
+}
+
+small {
+    color: #777;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>🤖 AI Resume Analyzer</h1>
+    <p>Analyze Your Resume. Improve Your Career.</p>
+</header>
+
+<div class="container">
+
+    <div class="card">
+        <h2>📄 Upload Your Resume</h2>
+
+        <input type="file" id="resumeFile" accept=".pdf">
+
+        <small>Upload your resume in PDF format (Maximum 5 MB).</small>
+    </div>
+
+    <div class="card">
+        <h2>💼 Job Description</h2>
+
+        <textarea id="jobDescription"
+        placeholder="Paste your target job description here..."></textarea>
+    </div>
+
+    <div class="card">
+        <h2>🔑 Gemini API Configuration</h2>
+
+        <input type="password" id="apiKey"
+        placeholder="Enter your Gemini API key">
+
+        <small>Your key is used by this browser to call Gemini.
+        Never publish this page with a real API key embedded.</small>
+    </div>
+
+    <div class="card" style="text-align:center">
+        <button id="analyzeBtn" onclick="analyzeResume()">
+            🚀 Analyze My Resume
+        </button>
+        <p id="status" style="margin-top:15px"></p>
+    </div>
+
+    <div class="card result" id="result">
+
+        <h2>📊 Resume Analysis Results</h2>
+
+        <div class="score" id="score">0/100</div>
+
+        <div class="progress">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+
+        <h3 style="margin-top:25px">👤 Candidate Information</h3>
+        <div class="output" id="candidate"></div>
+
+        <h3 style="margin-top:25px">💻 Skills Analysis</h3>
+        <div class="output" id="skills"></div>
+
+        <h3 style="margin-top:25px">⚠️ Missing Skills</h3>
+        <div class="output" id="missing"></div>
+
+        <h3 style="margin-top:25px">💪 Strengths</h3>
+        <div class="output" id="strengths"></div>
+
+        <h3 style="margin-top:25px">📈 Improvement Suggestions</h3>
+        <div class="output" id="suggestions"></div>
+
+        <h3 style="margin-top:25px">🎯 Job Match Analysis</h3>
+        <div class="output" id="jobMatch"></div>
+
+        <button onclick="window.print()">Download / Print Report</button>
+
+    </div>
+
+</div>
+
+<footer>
+    <p>AI Resume Analyzer | Powered by Google Gemini AI</p>
+    <p>Smart Resume Analysis Platform</p>
+</footer>
+
+<script>
+
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+"https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+async function analyzeResume() {
+
+    const file = document.getElementById("resumeFile").files[0];
+    const apiKey = document.getElementById("apiKey").value.trim();
+    const job = document.getElementById("jobDescription").value.trim();
+
+    const status = document.getElementById("status");
+    const button = document.getElementById("analyzeBtn");
+
+    if (!file) {
+        alert("Please upload your resume!");
+        return;
+    }
+
+    if (file.type !== "application/pdf" ||
+        !file.name.toLowerCase().endsWith(".pdf")) {
+        alert("Please upload a valid PDF file.");
+        return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+        alert("File size must be below 5 MB.");
+        return;
+    }
+
+    if (!apiKey) {
+        alert("Please enter your Gemini API key.");
+        return;
+    }
+
+    button.disabled = true;
+    status.innerText = "⏳ Extracting resume and analyzing with AI...";
+
+    try {
+
+        // Extract PDF text
+
+        const buffer = await file.arrayBuffer();
+
+        const pdf = await pdfjsLib.getDocument({
+            data: new Uint8Array(buffer)
+        }).promise;
+
+        let resumeText = "";
+
+        for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const content = await page.getTextContent();
+
+            resumeText += content.items
+                .map(item => item.str)
+                .join(" ") + "\n";
+        }
+
+        if (!resumeText.trim()) {
+            throw new Error("No readable text found. This may be a scanned PDF.");
+        }
+
+        if (resumeText.length > 40000) {
+            resumeText = resumeText.substring(0, 40000);
+        }
+
+        // Gemini API Prompt
+
+        const prompt = `
+You are an expert AI Resume Analyzer.
+
+Analyze the following resume carefully.
+
+RESUME:
+${resumeText}
+
+JOB DESCRIPTION:
+${job || "No job description provided."}
+
+Return ONLY valid JSON using this structure:
+
+{
+  "candidate_name": "Candidate name",
+  "score": 75,
+  "skills": ["Python", "HTML", "CSS"],
+  "missing_skills": ["Java", "SQL"],
+  "strengths": ["Good technical skills"],
+  "suggestions": ["Improve professional summary"],
+  "job_match": "Explain job compatibility",
+  "summary": "Short resume summary"
+}
+
+Rules:
+- Score must be between 0 and 100.
+- Do not invent qualifications or experience.
+- Identify skills based on actual resume content.
+- If no job description is provided, explain that job matching was not performed.
+- Provide honest and constructive feedback.
+- Score is an estimate, not an official ATS result.
+`;
+
+        // Gemini API Request
+
+        const response = await fetch(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" +
+            encodeURIComponent(apiKey),
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    contents: [{
+                        parts: [{ text: prompt }]
+                    }],
+                    generationConfig: {
+                        temperature: 0.2,
+                        responseMimeType: "application/json"
+                    }
+                })
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error("Gemini API request failed. Check your API key, model availability and quota.");
+        }
+
+        const data = await response.json();
+
+        const answer =
+            data.candidates?.[0]?.content?.parts
+            ?.map(part => part.text || "")
+            .join("");
+
+        if (!answer) {
+            throw new Error("AI returned an empty response.");
+        }
+
+        const cleanAnswer = answer
+            .replace(/```json/gi, "")
+            .replace(/```/g, "")
+            .trim();
+
+        const result = JSON.parse(cleanAnswer);
+
+        const score = Number(result.score);
+
+        if (!Number.isFinite(score) || score < 0 || score > 100) {
+            throw new Error("AI returned an invalid score.");
+        }
+
+        // Display Results
+
+        document.getElementById("result").style.display = "block";
+
+        document.getElementById("score").innerText =
+            score + "/100";
+
+        document.getElementById("progressBar").style.width =
+            score + "%";
+
+        document.getElementById("candidate").innerText =
+            result.candidate_name || "Not identified";
+
+        document.getElementById("skills").innerText =
+            (result.skills || []).join(", ");
+
+        document.getElementById("missing").innerText =
+            (result.missing_skills || []).join(", ");
+
+        document.getElementById("strengths").innerText =
+            (result.strengths || []).join("\n\n");
+
+        document.getElementById("suggestions").innerText =
+            (result.suggestions || []).join("\n\n");
+
+        document.getElementById("jobMatch").innerText =
+            result.job_match || "Not available";
+
+        status.innerText = "✅ Resume analysis completed successfully!";
+
+        document.getElementById("result").scrollIntoView({
+            behavior: "smooth"
+        });
+
+    } catch (error) {
+
+        console.error(error);
+        status.innerText = "❌ " + error.message;
+
+    } finally {
+
+        button.disabled = false;
+
+    }
+}
+
+</script>
+
+</body>
+</html>
